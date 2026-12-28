@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "skipLibCheck": true
+  },
+  "include": ["*.ts", "packages/**/*.ts", "apps/bot/**/*.ts", "scripts/**/*.ts"]
+}

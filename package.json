@@ -1,0 +1,35 @@
+{
+  "name": "showroom",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:admin": "npm run dev -w @showroom/admin",
+    "build:admin": "npm run build -w @showroom/admin",
+    "start:admin": "npm run start -w @showroom/admin",
+    "build:bot": "tsc -p tsconfig.bot.json",
+    "start:bot": "npm run build:bot && node .build/apps/bot/src/index.js",
+    "lint": "eslint . && prettier --check \"*.ts\" \"apps/bot/**/*.ts\" \"apps/admin/src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"packages/shared/src/{phone,phone.test,schemas,constants}.ts\"",
+    "typecheck": "tsc --noEmit && npm run typecheck -w @showroom/admin",
+    "test": "vitest run --exclude \".build/**\"",
+    "import:excel": "tsc -p tsconfig.import.json && node .build/scripts/import-excel/index.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/pg": "^8.15.5",
+    "embedded-postgres": "^17.12.0-beta.19",
+    "eslint": "^9.39.2",
+    "prettier": "^3.8.1",
+    "supabase": "^2.99.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.54.0",
+    "vitest": "^3.2.6"
+  },
+  "dependencies": {
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "4.3.6"
+  }
+}

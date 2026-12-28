@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": ".build",
+    "noEmitOnError": true
+  },
+  "include": ["apps/bot/src/index.ts"]
+}

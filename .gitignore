@@ -1,0 +1,14 @@
+node_modules/
+.env*
+!.env.example
+supabase/.temp/
+
+.build/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+import-reports/
+*.xlsx
+*.xls
+rejected_rows.csv
+!docs/import-template.xlsx

@@ -1,0 +1,16 @@
+{
+  "name": "@showroom/bot",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@showroom/shared": "*",
+    "@supabase/supabase-js": "2.95.3",
+    "express": "5.3.0",
+    "pg": "^8.16.3",
+    "pino": "10.4.0",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6"
+  }
+}
