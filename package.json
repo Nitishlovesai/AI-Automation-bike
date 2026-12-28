@@ -11,6 +11,7 @@
     "build:admin": "npm run build -w @showroom/admin",
     "start:admin": "npm run start -w @showroom/admin",
     "build:bot": "tsc -p tsconfig.bot.json",
+    "start": "npm run start:bot",
     "start:bot": "npm run build:bot && node .build/apps/bot/src/index.js",
     "lint": "eslint . && prettier --check \"*.ts\" \"apps/bot/**/*.ts\" \"apps/admin/src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"packages/shared/src/{phone,phone.test,schemas,constants}.ts\"",
     "typecheck": "tsc --noEmit && npm run typecheck -w @showroom/admin",
