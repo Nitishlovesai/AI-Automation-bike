@@ -4,6 +4,7 @@ import type { MessageStore } from "../services/messages.js";
 import type { WhatsAppConfig } from "../config/env.js";
 import type { Choice, Language, Outbound } from "./types.js";
 import { TEXT } from "../i18n/index.js";
+import { logger } from "../utils/logger.js";
 import { normalizePhone } from "../../../../packages/shared/src/phone.js";
 
 const WINDOW = 24 * 60 * 60 * 1000;
@@ -59,8 +60,13 @@ export function whatsappClient(
       if (
         attempt >= RETRIES ||
         (response.status !== 429 && response.status < 500)
-      )
+      ) {
+        logger.warn(
+          { httpStatus: response.status },
+          "WhatsApp rejected request",
+        );
         throw Error("WhatsApp rejected request");
+      }
       await wait(BACKOFF_MS * 2 ** attempt);
     }
   }

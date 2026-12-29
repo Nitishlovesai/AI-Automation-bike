@@ -5,6 +5,7 @@ import { sessionExpired } from "../src/services/messages.js";
 import { detectLanguage } from "../src/utils/language.js";
 import { createLimiter } from "../src/utils/rateLimit.js";
 import { TEXT } from "../src/i18n/index.js";
+import { logger } from "../src/utils/logger.js";
 import {
   config,
   incoming,
@@ -29,6 +30,24 @@ function setup() {
     handle: inboundHandler(store, client, mockShowroom()),
   };
 }
+
+test("receive failures log the stage and database code without customer data", async () => {
+  const { handle, store, request } = setup();
+  const log = vi.spyOn(logger, "error").mockImplementation(() => {});
+  try {
+    vi.mocked(store.receive).mockRejectedValueOnce({
+      code: "42501",
+      details: phone,
+    });
+    await handle(incoming("Hi"));
+    expect(log.mock.calls).toEqual([
+      [{ stage: "receive", dbCode: "42501" }, "Inbound processing failed"],
+    ]);
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
+});
 
 test("session expires after 30 minutes, service window closes at 24h", () => {
   const start = new Date().toISOString();

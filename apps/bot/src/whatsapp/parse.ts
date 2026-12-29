@@ -89,6 +89,8 @@ function parseMessage(raw: unknown): InboundMessage | undefined {
 export function parseWebhook(raw: unknown, numberId: string) {
   const events: Event[] = [];
   let invalid = 0;
+  let numberMismatch = 0;
+  let inbound = 0;
   for (const entry of envelope.parse(raw).entry) {
     for (const change of entry.changes) {
       if (change.field !== "messages") continue;
@@ -98,11 +100,16 @@ export function parseWebhook(raw: unknown, numberId: string) {
         continue;
       }
       const value = result.data;
-      if (value.metadata.phone_number_id !== numberId) continue;
+      if (value.metadata.phone_number_id !== numberId) {
+        numberMismatch++;
+        continue;
+      }
       for (const item of value.messages ?? []) {
         const message = parseMessage(item);
-        if (message) events.push({ message });
-        else invalid++;
+        if (message) {
+          events.push({ message });
+          inbound++;
+        } else invalid++;
       }
       for (const item of value.statuses ?? []) {
         const status = delivery.safeParse(item);
@@ -111,5 +118,11 @@ export function parseWebhook(raw: unknown, numberId: string) {
       }
     }
   }
-  return { events, invalid };
+  return {
+    events,
+    invalid,
+    numberMismatch,
+    inbound,
+    statuses: events.length - inbound,
+  };
 }

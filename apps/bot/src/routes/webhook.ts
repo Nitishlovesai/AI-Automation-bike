@@ -67,12 +67,15 @@ export function webhook(
       res.sendStatus(200);
       setImmediate(() => {
         try {
-          const { events, invalid } = parseWebhook(
-            JSON.parse(bytes.toString("utf8")),
-            config.WHATSAPP_PHONE_NUMBER_ID,
+          const { events, inbound, statuses, invalid, numberMismatch } =
+            parseWebhook(
+              JSON.parse(bytes.toString("utf8")),
+              config.WHATSAPP_PHONE_NUMBER_ID,
+            );
+          logger.info(
+            { inbound, statuses, invalid, numberMismatch },
+            "WhatsApp webhook summary",
           );
-          if (invalid)
-            logger.warn({ invalid }, "Skipped invalid webhook items");
           for (const event of events) void dispatch(event);
         } catch {
           logger.warn("Invalid signed webhook payload");

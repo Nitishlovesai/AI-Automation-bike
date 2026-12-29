@@ -1,5 +1,16 @@
 # WhatsApp intake and replies
 
+## Tracing a test message
+
+Check application logs for `WhatsApp webhook summary` after a signed POST.
+`inbound` counts valid incoming messages and `statuses` counts delivery updates.
+`numberMismatch` counts changes skipped because the destination differs from
+`WHATSAPP_PHONE_NUMBER_ID`. Check the test number ID in Meta if this is positive.
+`invalid` counts malformed or unsupported items, including invalid sender numbers.
+Look for `Inbound saved` and `Bot reply result` or the failing stage and optional
+database error code. HTTP 200 precedes processing. Never paste request bodies,
+credentials or customer information into diagnostic reports.
+
 ## Server setup
 
 The bot runs as a single Express process. From the repository root run

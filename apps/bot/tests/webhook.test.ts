@@ -70,6 +70,28 @@ test("parses signed-account events independently, preserving interactive IDs and
   expect(parseWebhook(data, "999").events).toHaveLength(0);
 });
 
+test("distinguishes status-only events, wrong destinations and invalid senders", () => {
+  expect(parseWebhook(payload([]), "123")).toMatchObject({
+    inbound: 0,
+    statuses: 1,
+    numberMismatch: 0,
+    invalid: 0,
+  });
+  expect(parseWebhook(payload([message]), "999")).toMatchObject({
+    inbound: 0,
+    statuses: 0,
+    numberMismatch: 1,
+    events: [],
+  });
+  expect(
+    parseWebhook(payload([message, { ...message, from: "bad" }]), "123"),
+  ).toMatchObject({
+    inbound: 1,
+    statuses: 1,
+    invalid: 1,
+  });
+});
+
 test("verifies exact bytes, acknowledges before completion and preserves same-phone order", async () => {
   let release = () => {};
   const blocked = new Promise<void>((resolve) => {
