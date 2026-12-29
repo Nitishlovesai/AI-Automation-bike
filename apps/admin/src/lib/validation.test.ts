@@ -1,5 +1,35 @@
 import { test, expect, vi } from "vitest";
 import { botURL } from "./config/env";
+test("only the verified showroom domain gets HTTPS repair", () => {
+  const host = "ai-automation-bike-production.up.railway.app";
+  try {
+    vi.stubEnv("NETLIFY", "true");
+    for (const value of [
+      host,
+      "http://" + host + "/",
+      "https://" + host,
+      "https://" + host + "/webhook",
+      'BOT_URL="http://' + host + '/health"',
+      "https://" + host + "/staff/reply",
+    ]) {
+      vi.stubEnv("BOT_URL", value);
+      expect(botURL()).toEqual({ origin: "https://" + host });
+    }
+    for (const value of [
+      "http://" + host + ".example.org",
+      "https://" + host + "@example.org",
+      "https://" + host + "?token=test",
+      "http://" + host + "/other",
+      "http://example.org",
+      "https://" + host + "/other",
+    ]) {
+      vi.stubEnv("BOT_URL", value);
+      expect(botURL()).toHaveProperty("error");
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 test("admin checks the bot origin before forwarding any staff credentials", () => {
   try {
     vi.stubEnv("NETLIFY", "true");

@@ -5,6 +5,10 @@ In a paused conversation, **Check connection** makes a server-side GET to
 “Bot reachable” confirms only the admin-to-bot connection. Check Railway logs
 separately for WhatsApp errors. Use the production runtime environment for
 `BOT_URL` and provide the trusted HTTPS origin without a path.
+For the showroom deployment, use `https://ai-automation-bike-production.up.railway.app`.
+Only that exact host supports automatic HTTPS correction for a pasted HTTP
+address, bare domain, or known endpoint (/health, /webhook, /staff/reply).
+Missing configuration still blocks sending. No credentials go over public HTTP.
 
 ## Set up the test environment
 
