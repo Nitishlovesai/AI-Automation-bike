@@ -95,6 +95,44 @@ test("sends a localized menu with a staff option, persists outbound and session"
   expect(store.finish).toHaveBeenCalledWith("pending", "out");
   expect(store.saveSession).toHaveBeenCalledOnce();
 });
+test("a rejected menu logs only safe codes and pauses without another send", async () => {
+  const { handle, store, request } = setup();
+  const log = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  try {
+    request.mockResolvedValueOnce(
+      Response.json({ error: { code: 190, message: phone } }, { status: 401 }),
+    );
+    await handle(incoming("Hi"));
+    expect(log.mock.calls).toEqual([
+      [{ httpStatus: 401, metaCode: 190 }, "WhatsApp rejected request"],
+    ]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(store.pause).toHaveBeenCalledWith("customer", "bot_failure");
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("a network failure never logs the raw error or retries a possible send", async () => {
+  const { handle, request } = setup();
+  const log = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  try {
+    request.mockRejectedValueOnce(
+      new Error(phone, { cause: { code: "ECONNRESET" } }),
+    );
+    await handle(incoming("Hi"));
+    expect(log.mock.calls).toEqual([
+      [
+        { timeout: false, networkCode: "ECONNRESET" },
+        "WhatsApp transport failed",
+      ],
+    ]);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    log.mockRestore();
+  }
+});
+
 test("duplicates, paused and opted-out messages never trigger a reply", async () => {
   const { handle, state, store, request } = setup();
   store.receive.mockResolvedValueOnce(null);

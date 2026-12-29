@@ -12,6 +12,28 @@ const RETRIES = 3;
 const BACKOFF_MS = 500;
 const API_TIMEOUT_MS = 10000;
 const templateNames = new Set<string>();
+const rejection = z.object({
+  error: z.object({ code: z.number().int().nonnegative().max(9999999) }),
+});
+
+async function logRejection(response: Response) {
+  let metaCode: number | undefined;
+  try {
+    const parsed = rejection.safeParse(await response.json());
+    metaCode = parsed.data?.error.code;
+  } catch {
+    // Proxies can return non-JSON errors. Never log response bodies.
+    logger.warn(
+      { httpStatus: response.status },
+      "WhatsApp error body unavailable",
+    );
+    return;
+  }
+  logger.warn(
+    { httpStatus: response.status, metaCode },
+    "WhatsApp rejected request",
+  );
+}
 const messageId = z.object({
   messages: z.array(z.object({ id: z.string().min(1) })).min(1),
 });
@@ -45,28 +67,47 @@ export function whatsappClient(
     for (let attempt = 0; ; attempt++) {
       const body = await makeBody();
       if (!body) return null;
-      const response = await request(endpoint, {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          Authorization: "Bearer " + config.WHATSAPP_TOKEN,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ messaging_product: "whatsapp", ...body }),
-        signal: AbortSignal.timeout(API_TIMEOUT_MS),
-      });
+      let response: Response;
+      try {
+        response = await request(endpoint, {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            Authorization: "Bearer " + config.WHATSAPP_TOKEN,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ messaging_product: "whatsapp", ...body }),
+          signal: AbortSignal.timeout(API_TIMEOUT_MS),
+        });
+      } catch (error) {
+        const cause = error instanceof Error ? error.cause : undefined;
+        const code =
+          cause instanceof Object && "code" in cause ? cause.code : undefined;
+        const networkCode =
+          typeof code === "string" &&
+          /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT)$/.test(
+            code,
+          )
+            ? code
+            : undefined;
+        logger.warn(
+          {
+            networkCode,
+            timeout: error instanceof Error && error.name === "TimeoutError",
+          },
+          "WhatsApp transport failed",
+        );
+        throw error;
+      }
       if (response.ok) return response;
-      await response.body?.cancel();
       if (
         attempt >= RETRIES ||
         (response.status !== 429 && response.status < 500)
       ) {
-        logger.warn(
-          { httpStatus: response.status },
-          "WhatsApp rejected request",
-        );
+        await logRejection(response);
         throw Error("WhatsApp rejected request");
       }
+      await response.body?.cancel();
       await wait(BACKOFF_MS * 2 ** attempt);
     }
   }
@@ -79,8 +120,10 @@ export function whatsappClient(
   ) {
     let pending: string | undefined;
     let waId: string | null = null;
+    let step = "context";
     try {
       const response = await post(async () => {
+        step = "context";
         const { customer, conversation } = await store.context(id);
         if (!customer.is_active || customer.deleted_at) return null;
         if (confirmation) {
@@ -96,10 +139,13 @@ export function whatsappClient(
             : !insideWindow(customer.last_inbound_at)
         )
           return null;
+        step = "recipient";
         const to = normalizePhone(customer.phone);
+        step = "pending";
         pending ??= staffId
           ? await store.pending(id, conversation.id, out, staffId)
           : await store.pending(id, conversation.id, out);
+        step = "request";
         return {
           to,
           recipient_type: "individual",
@@ -107,10 +153,24 @@ export function whatsappClient(
         };
       });
       if (!response) return false;
+      step = "response";
       waId = messageId.parse(await response.json()).messages[0].id;
       return true;
+    } catch (error) {
+      logger.error({ step, type: out.type }, "Outbound send failed");
+      throw error;
     } finally {
-      if (pending) await store.finish(pending, waId);
+      if (pending) {
+        try {
+          await store.finish(pending, waId);
+        } catch (error) {
+          logger.error(
+            { accepted: Boolean(waId) },
+            "Outbound status save failed",
+          );
+          throw error;
+        }
+      }
     }
   }
   function text(id: string, message: string, confirmation?: string) {

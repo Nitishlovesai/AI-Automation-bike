@@ -11,6 +11,13 @@ Look for `Inbound saved` and `Bot reply result` or the failing stage and optiona
 database error code. HTTP 200 precedes processing. Never paste request bodies,
 credentials or customer information into diagnostic reports.
 
+For a failure at `reply`, check `Outbound send failed` for the step. A failed
+`pending` insert precedes the API request. For `request`, check the HTTP status
+and numeric Meta code or the transport warning. A response parsing or status
+save failure may follow a successful send. Check WhatsApp before retrying.
+After correcting the issue, resume the test conversation in the staff panel
+and send a new inbound message from the test recipient.
+
 ## Server setup
 
 The bot runs as a single Express process. From the repository root run
