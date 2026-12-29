@@ -18,6 +18,10 @@ save failure may follow a successful send. Check WhatsApp before retrying.
 After correcting the issue, resume the test conversation in the staff panel
 and send a new inbound message from the test recipient.
 
+If Meta accepts a send and later reports a failed status, look for
+`WhatsApp delivery failed` with the numeric `metaCode` when supplied.
+The delivery receipt does not pause or retry the conversation.
+
 ## Server setup
 
 The bot runs as a single Express process. From the repository root run

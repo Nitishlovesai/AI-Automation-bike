@@ -17,7 +17,7 @@ export type InboundMessage = {
 };
 export type Event =
   | { message: InboundMessage }
-  | { id: string; status: Status };
+  | { id: string; status: Status; metaCode?: number };
 export type Contact = {
   id: string;
   phone: string;

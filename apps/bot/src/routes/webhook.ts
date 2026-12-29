@@ -76,7 +76,15 @@ export function webhook(
             { inbound, statuses, invalid, numberMismatch },
             "WhatsApp webhook summary",
           );
-          for (const event of events) void dispatch(event);
+          for (const event of events) {
+            if ("status" in event && event.status === "failed") {
+              logger.warn(
+                { metaCode: event.metaCode },
+                "WhatsApp delivery failed",
+              );
+            }
+            void dispatch(event);
+          }
         } catch {
           logger.warn("Invalid signed webhook payload");
         }

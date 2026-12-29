@@ -92,6 +92,25 @@ test("distinguishes status-only events, wrong destinations and invalid senders",
   });
 });
 
+test("keeps failed delivery codes without forwarding private error details", () => {
+  const data = payload([]);
+  const statuses: unknown[] = data.entry[0].changes[0].value.statuses;
+  const failed = { id: "out", status: "failed" };
+  statuses.splice(
+    0,
+    1,
+    { ...failed, errors: [{ code: 131026, message: phone }] },
+    failed,
+    { ...failed, errors: [{ code: phone }] },
+  );
+  expect(parseWebhook(data, "123").events).toEqual([
+    { ...failed, metaCode: 131026 },
+    failed,
+    failed,
+  ]);
+  expect(parseWebhook(data, "999").events).toEqual([]);
+});
+
 test("verifies exact bytes, acknowledges before completion and preserves same-phone order", async () => {
   let release = () => {};
   const blocked = new Promise<void>((resolve) => {

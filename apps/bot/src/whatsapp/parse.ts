@@ -22,6 +22,11 @@ const msg = z.object({
   image: z.object({ id, caption: z.string().optional() }).optional(),
 });
 const delivery = z.object({ id, status: z.enum(ENUMS.wa_status) });
+const failureDetails = z.object({
+  errors: z.array(
+    z.object({ code: z.number().int().nonnegative().max(9999999) }),
+  ),
+});
 const envelope = z.object({
   object: z.literal("whatsapp_business_account"),
   entry: z.array(
@@ -113,8 +118,15 @@ export function parseWebhook(raw: unknown, numberId: string) {
       }
       for (const item of value.statuses ?? []) {
         const status = delivery.safeParse(item);
-        if (status.success) events.push(status.data);
-        else invalid++;
+        if (!status.success) {
+          invalid++;
+          continue;
+        }
+        if (status.data.status === "failed") {
+          // Preserve the status even if error details are missing or malformed.
+          const metaCode = failureDetails.safeParse(item).data?.errors[0]?.code;
+          events.push({ ...status.data, metaCode });
+        } else events.push(status.data);
       }
     }
   }
