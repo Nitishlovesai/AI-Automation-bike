@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { request as httpsRequest } from "node:https";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { MessageStore } from "../services/messages.js";
 import type { WhatsAppConfig } from "../config/env.js";
@@ -11,6 +12,107 @@ const WINDOW = 24 * 60 * 60 * 1000;
 const RETRIES = 3;
 const BACKOFF_MS = 500;
 const API_TIMEOUT_MS = 10000;
+const PROBE_TIMEOUT_MS = 4000;
+const GRAPH = "https://graph.facebook.com";
+type GraphRequest = (
+  url: string,
+  options: {
+    method: "GET" | "POST";
+    headers?: Record<string, string>;
+    body?: string;
+    signal: AbortSignal;
+    redirect: "manual";
+  },
+) => Promise<Response>;
+
+// Use the original hostname for TLS verification. Never forward credentials on redirects.
+const ipv4Request: GraphRequest = async (url, options) => {
+  const { method, headers, signal, body } = options;
+  const response = await new Promise<import("node:http").IncomingMessage>(
+    (resolve, reject) => {
+      const req = httpsRequest(
+        url,
+        { family: 4, method, headers, signal },
+        resolve,
+      );
+      req.on("error", reject);
+      req.end(body);
+    },
+  );
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of response) {
+    const data = Buffer.from(chunk);
+    size += data.length;
+    if (size > 1024 * 1024) throw Error("Graph response too large");
+    chunks.push(data);
+  }
+  return new Response(size ? Buffer.concat(chunks) : null, {
+    status: response.statusCode,
+  });
+};
+
+function networkCode(error: unknown, depth = 0): string | undefined {
+  if (depth > 3 || !error || typeof error !== "object") return;
+  if (
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|EPIPE|EPROTO|EACCES|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE|CERT_HAS_EXPIRED|ERR_INVALID_CHAR|UND_ERR_INVALID_ARG|ABORT_ERR|ERR_SSL_WRONG_VERSION_NUMBER)$/.test(
+      error.code,
+    )
+  )
+    return error.code;
+  if (error instanceof AggregateError) {
+    for (const item of error.errors) {
+      const nested = networkCode(item, depth + 1);
+      if (nested) return nested;
+    }
+  }
+  if ("cause" in error) return networkCode(error.cause, depth + 1);
+}
+
+export function graphTransport(
+  primary: GraphRequest = fetch,
+  ipv4: GraphRequest = ipv4Request,
+): GraphRequest {
+  async function select() {
+    for (const [route, request] of [
+      ["default", primary],
+      ["ipv4", ipv4],
+    ] as const) {
+      try {
+        // An unauthenticated Graph error response still proves HTTPS connectivity.
+        const result = await request(GRAPH + "/", {
+          method: "GET",
+          redirect: "manual",
+          signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        });
+        await result.body?.cancel();
+        logger.info(
+          { route, httpStatus: result.status },
+          "WhatsApp Graph reachable",
+        );
+        return request;
+      } catch (error) {
+        logger.warn(
+          {
+            route,
+            networkCode: networkCode(error) ?? "unknown",
+            timeout: error instanceof Error && error.name === "TimeoutError",
+          },
+          "WhatsApp Graph check failed",
+        );
+      }
+    }
+    return primary;
+  }
+  const selected = select();
+  return async (url, options) => {
+    if (new URL(url).origin !== GRAPH) throw Error("Unexpected Graph origin");
+    const request = await selected;
+    return await request(url, options);
+  };
+}
 const templateNames = new Set<string>();
 const rejection = z.object({
   error: z.object({ code: z.number().int().nonnegative().max(9999999) }),
@@ -54,11 +156,12 @@ export function insideWindow(timestamp: string | null, now = Date.now()) {
 export function whatsappClient(
   config: WhatsAppConfig,
   store: MessageStore,
-  request: typeof fetch = fetch,
+  request: GraphRequest = fetch,
   wait: (ms: number) => Promise<void> = sleep,
 ) {
   const endpoint =
-    "https://graph.facebook.com/" +
+    GRAPH +
+    "/" +
     config.WHATSAPP_GRAPH_VERSION +
     "/" +
     config.WHATSAPP_PHONE_NUMBER_ID +
@@ -86,19 +189,9 @@ export function whatsappClient(
           signal: AbortSignal.timeout(API_TIMEOUT_MS),
         });
       } catch (error) {
-        const cause = error instanceof Error ? error.cause : undefined;
-        const code =
-          cause instanceof Object && "code" in cause ? cause.code : undefined;
-        const networkCode =
-          typeof code === "string" &&
-          /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE|CERT_HAS_EXPIRED|ERR_INVALID_CHAR|UND_ERR_INVALID_ARG)$/.test(
-            code,
-          )
-            ? code
-            : undefined;
         logger.warn(
           {
-            networkCode,
+            networkCode: networkCode(error) ?? "unknown",
             timeout: error instanceof Error && error.name === "TimeoutError",
           },
           "WhatsApp transport failed",

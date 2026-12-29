@@ -1,5 +1,9 @@
 import { expect, test, vi } from "vitest";
-import { whatsappClient, insideWindow } from "../src/whatsapp/client.js";
+import {
+  graphTransport,
+  whatsappClient,
+  insideWindow,
+} from "../src/whatsapp/client.js";
 import { inboundHandler } from "../src/handlers/inbound.js";
 import { sessionExpired } from "../src/services/messages.js";
 import { detectLanguage } from "../src/utils/language.js";
@@ -13,6 +17,62 @@ import {
   mockShowroom,
   phone,
 } from "./fixtures.js";
+
+test("a Graph HTTP error proves connectivity without sending a token or falling back", async () => {
+  const primary = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 400 }))
+    .mockRejectedValueOnce(Error("lost connection"));
+  const alternate = vi.fn<typeof fetch>();
+  const transport = graphTransport(primary, alternate);
+  const { store } = mockStore();
+  await expect(
+    whatsappClient(config, store, transport).sendText("customer", "Hi"),
+  ).rejects.toThrow("lost connection");
+  expect(primary.mock.calls[0]).toEqual([
+    "https://graph.facebook.com/",
+    { method: "GET", redirect: "manual", signal: expect.any(AbortSignal) },
+  ]);
+  expect(primary).toHaveBeenCalledTimes(2);
+  expect(alternate).not.toHaveBeenCalled();
+});
+
+test("selects IPv4 after a failed anonymous probe and sends once", async () => {
+  const primary = vi.fn<typeof fetch>().mockRejectedValue(
+    new TypeError("fetch failed", {
+      cause: new AggregateError([{ code: "ENETUNREACH", message: phone }]),
+    }),
+  );
+  const alternate = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ messages: [{ id: "out" }] }));
+  const { store } = mockStore();
+  const log = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  try {
+    expect(
+      await whatsappClient(
+        config,
+        store,
+        graphTransport(primary, alternate),
+      ).sendText("customer", "Hi"),
+    ).toBe(true);
+    expect(primary).toHaveBeenCalledOnce();
+    expect(alternate.mock.calls.map(([, o]) => o?.method)).toEqual([
+      "GET",
+      "POST",
+    ]);
+    expect(alternate.mock.calls[0][1]?.headers).toBeUndefined();
+    expect(log.mock.calls).toEqual([
+      [
+        { route: "default", networkCode: "ENETUNREACH", timeout: false },
+        "WhatsApp Graph check failed",
+      ],
+    ]);
+  } finally {
+    log.mockRestore();
+  }
+});
 
 function setup() {
   const { state, store } = mockStore();

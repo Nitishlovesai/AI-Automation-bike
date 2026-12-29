@@ -9,14 +9,14 @@ import { staffAccess } from "./services/staffAccess.js";
 import { messageStore } from "./services/messages.js";
 import { showroom } from "./services/showroom.js";
 import { logger } from "./utils/logger.js";
-import { whatsappClient } from "./whatsapp/client.js";
+import { graphTransport, whatsappClient } from "./whatsapp/client.js";
 import type { NextFunction, Request, Response } from "express";
 
 export function startBot() {
   const config = whatsappConfig();
   const db = createBotClient();
   const store = messageStore(db);
-  const client = whatsappClient(config, store);
+  const client = whatsappClient(config, store, graphTransport());
   const inbound = inboundHandler(store, client, showroom(db));
   const app = express();
   app.disable("x-powered-by");

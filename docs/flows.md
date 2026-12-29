@@ -1,5 +1,12 @@
 # WhatsApp intake and replies
 
+At startup the bot checks HTTPS connectivity to the Meta Graph root with an
+anonymous GET. A 400 response is normal for this probe. It does not validate
+the access token or send a WhatsApp message. If the default transport fails,
+the bot tests IPv4 over HTTPS and uses it only if that probe receives a response.
+If neither responds, both failures are logged and the default transport remains
+available. A failed send is never replayed over the other route.
+
 ## Tracing a test message
 
 Check application logs for `WhatsApp webhook summary` after a signed POST.
