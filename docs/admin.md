@@ -1,5 +1,11 @@
 # Honda Showroom staff panel
 
+In a paused conversation, **Check connection** makes a server-side GET to
+`BOT_URL/health` without sending a staff token or a customer message.
+“Bot reachable” confirms only the admin-to-bot connection. Check Railway logs
+separately for WhatsApp errors. Use the production runtime environment for
+`BOT_URL` and provide the trusted HTTPS origin without a path.
+
 ## Set up the test environment
 
 Run from the workspace root with the dependencies in package-lock.json.

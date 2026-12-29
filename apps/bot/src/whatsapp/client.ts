@@ -67,11 +67,17 @@ export function whatsappClient(
     for (let attempt = 0; ; attempt++) {
       const body = await makeBody();
       if (!body) return null;
+      if (/[^\x21-\x7e]|["']/.test(config.WHATSAPP_TOKEN)) {
+        logger.error(
+          "Invalid WHATSAPP_TOKEN format. Use the raw token without quotes or Bearer.",
+        );
+        throw Error("Invalid WhatsApp token format");
+      }
       let response: Response;
       try {
         response = await request(endpoint, {
           method: "POST",
-          redirect: "error",
+          redirect: "manual",
           headers: {
             Authorization: "Bearer " + config.WHATSAPP_TOKEN,
             "Content-Type": "application/json",
@@ -85,7 +91,7 @@ export function whatsappClient(
           cause instanceof Object && "code" in cause ? cause.code : undefined;
         const networkCode =
           typeof code === "string" &&
-          /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT)$/.test(
+          /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE|CERT_HAS_EXPIRED|ERR_INVALID_CHAR|UND_ERR_INVALID_ARG)$/.test(
             code,
           )
             ? code

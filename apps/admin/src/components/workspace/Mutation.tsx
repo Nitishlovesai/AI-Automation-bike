@@ -45,7 +45,11 @@ export function Mutation({
         <p
           role="status"
           className={
-            notice === "Saved" || notice === "Sent" ? "positive" : "negative"
+            notice === "Saved" ||
+            notice === "Sent" ||
+            notice === "Bot reachable"
+              ? "positive"
+              : "negative"
           }
         >
           {notice}

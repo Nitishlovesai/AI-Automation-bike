@@ -1,4 +1,23 @@
-import { test, expect } from "vitest";
+import { test, expect, vi } from "vitest";
+import { botURL } from "./config/env";
+test("admin checks the bot origin before forwarding any staff credentials", () => {
+  try {
+    vi.stubEnv("NETLIFY", "true");
+    for (const value of [
+      "",
+      "http://localhost:3100",
+      "https://bot.example.org/webhook",
+      "https://user@bot.example.org",
+    ]) {
+      vi.stubEnv("BOT_URL", value);
+      expect(botURL()).toHaveProperty("error");
+    }
+    vi.stubEnv("BOT_URL", "https://bot.example.org/");
+    expect(botURL()).toEqual({ origin: "https://bot.example.org" });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 import { randomUUID } from "node:crypto";
 import {
   leadInput,

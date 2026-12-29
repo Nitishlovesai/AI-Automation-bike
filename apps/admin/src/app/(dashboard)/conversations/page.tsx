@@ -13,7 +13,7 @@ import {
 import { inbox, messages } from "@/lib/queries/records";
 import { List, Badge, Contact } from "@/components/workspace/List";
 import { Mutation } from "@/components/workspace/Mutation";
-import { sendReply, updateThread } from "../actions";
+import { checkBot, sendReply, updateThread } from "../actions";
 
 const path = "/conversations";
 type Thread = Awaited<ReturnType<typeof inbox>>["data"][number];
@@ -88,6 +88,14 @@ async function Chat({ thread, f }: { thread: Thread; f: Filters }) {
         </div>
       </div>
       <div className="composer">
+        {thread.bot_paused && (
+          <Mutation
+            action={checkBot}
+            id={thread.id}
+            label="Check connection"
+            outline
+          />
+        )}
         {locked ? (
           <p>{locked}</p>
         ) : (

@@ -150,18 +150,46 @@ export async function updateThread(form: FormData) {
     await query.select("id").single().throwOnError();
   });
 }
+export async function checkBot() {
+  await requireStaff();
+  const target = botURL();
+  if ("error" in target) return target.error;
+  try {
+    const response = await fetch(new URL("/health", target.origin), {
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok)
+      return (
+        "Bot health check returned HTTP " + response.status + ". Check BOT_URL."
+      );
+    if (
+      !response.headers.get("content-type")?.includes("application/json") ||
+      (await response.json())?.ok !== true
+    )
+      return "Unexpected health response. Check BOT_URL.";
+    return "Bot reachable";
+  } catch {
+    return "Admin server could not reach the bot. Check BOT_URL and network access.";
+  }
+}
 export async function sendReply(form: FormData) {
   const { db } = await requireStaff();
   const v = messageInput.safeParse(Object.fromEntries(form)).data;
   if (!v) return "Enter a message of up to 4,096 characters.";
+  const target = botURL();
+  if ("error" in target) return target.error;
+  let attempted = false;
   try {
     const {
       data: { session },
     } = await db.auth.getSession();
     if (!session) return "Sign in again.";
-    const response = await fetch(new URL("/staff/reply", botURL()), {
+    attempted = true;
+    const response = await fetch(new URL("/staff/reply", target.origin), {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       cache: "no-store",
       headers: {
         "Content-Type": "application/json",
@@ -170,12 +198,19 @@ export async function sendReply(form: FormData) {
       body: JSON.stringify({ conversation: v.id, text: v.text }),
       signal: AbortSignal.timeout(55000),
     });
+    if (response.status === 401 || response.status === 403)
+      return "Check that the conversation is paused and sign in again.";
+    if (response.status === 502)
+      return "Bot reported a failure. Check Railway logs and delivery before retrying.";
     if (!response.ok)
       return response.status === 409
         ? "Reply blocked. Check consent and the reply window."
-        : "Reply not confirmed. Refresh the conversation before retrying.";
-  } catch {
-    return "Bot unavailable. Refresh and check delivery before retrying.";
+        : "Bot HTTP " + response.status + ". Check delivery before retrying.";
+  } catch (error) {
+    if (!attempted) return "Unable to read your staff session. Sign in again.";
+    if (error instanceof Error && error.name === "TimeoutError")
+      return "Bot request timed out. Check delivery before retrying.";
+    return "Bot connection failed. Use Check connection and verify delivery before retrying.";
   }
   revalidatePath("/conversations");
   return "Sent";

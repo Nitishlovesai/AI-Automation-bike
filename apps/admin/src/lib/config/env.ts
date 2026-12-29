@@ -16,6 +16,28 @@ export function settings() {
   });
   return result.data;
 }
-export function botURL() {
-  return url.parse(process.env.BOT_URL);
+export function botURL(): { origin: string } | { error: string } {
+  const raw = process.env.BOT_URL?.trim();
+  if (!raw)
+    return {
+      error: "BOT_URL is missing from the admin server environment.",
+    } as const;
+  const parsed = url.safeParse(raw);
+  if (parsed.success) {
+    const target = new URL(parsed.data);
+    if (
+      target.pathname === "/" &&
+      !target.search &&
+      !target.hash &&
+      !(
+        process.env.NETLIFY &&
+        ["localhost", "127.0.0.1"].includes(target.hostname)
+      )
+    ) {
+      return { origin: target.origin } as const;
+    }
+  }
+  return {
+    error: "Set BOT_URL to the public HTTPS bot domain without a path.",
+  } as const;
 }

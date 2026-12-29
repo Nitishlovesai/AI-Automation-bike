@@ -95,6 +95,19 @@ test("sends a localized menu with a staff option, persists outbound and session"
   expect(store.finish).toHaveBeenCalledWith("pending", "out");
   expect(store.saveSession).toHaveBeenCalledOnce();
 });
+test("rejects a pasted Bearer prefix before transmitting credentials", async () => {
+  const { store, request } = setup();
+  const client = whatsappClient(
+    { ...config, WHATSAPP_TOKEN: "Bearer test" },
+    store,
+    request,
+  );
+  await expect(client.sendText("customer", "test")).rejects.toThrow(
+    "Invalid WhatsApp token format",
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+
 test("a rejected menu logs only safe codes and pauses without another send", async () => {
   const { handle, store, request } = setup();
   const log = vi.spyOn(logger, "warn").mockImplementation(() => {});
